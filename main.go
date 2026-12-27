@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"github.com/walkingfrits/chirpy/internal/auth"
 	"github.com/walkingfrits/chirpy/internal/database"
 )
 
@@ -137,11 +138,68 @@ func main() {
 		w.Write(rspBody)
 	})
 
+	mux.HandleFunc("GET /api/chirps", func(w http.ResponseWriter, r *http.Request) {
+		type Chirp struct {
+			ID        uuid.UUID `json:"id"`
+			CreatedAt time.Time `json:"created_at"`
+			UpdatedAt time.Time `json:"updated_at"`
+			Body      string    `json:"body"`
+			UserID    uuid.UUID `json:"user_id"`
+		}
+		databaseQueries := database.New(db)
+		chirps, err := databaseQueries.GetChirps(r.Context())
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to get chirps"})
+			http.Error(w, string(rspBody), http.StatusInternalServerError)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+		var response []Chirp
+		for _, chirp := range chirps {
+			response = append(response, Chirp{ID: chirp.ID, CreatedAt: chirp.CreatedAt, UpdatedAt: chirp.UpdatedAt, Body: profanityFilter(chirp.Body), UserID: chirp.UserID})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		rspBody, _ := json.Marshal(response)
+		w.Write(rspBody)
+	})
+
+	mux.HandleFunc("GET /api/chirps/{chirpID}", func(w http.ResponseWriter, r *http.Request) {
+		type Chirp struct {
+			ID        uuid.UUID `json:"id"`
+			CreatedAt time.Time `json:"created_at"`
+			UpdatedAt time.Time `json:"updated_at"`
+			Body      string    `json:"body"`
+			UserID    uuid.UUID `json:"user_id"`
+		}
+		chirpIDStr := strings.TrimPrefix(r.URL.Path, "/api/chirps/")
+		chirpID, err := uuid.Parse(chirpIDStr)
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Invalid chirp ID"})
+			http.Error(w, string(rspBody), http.StatusBadRequest)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+		databaseQueries := database.New(db)
+		chirp, err := databaseQueries.GetChirpById(r.Context(), chirpID)
+
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to get chirp"})
+			http.Error(w, string(rspBody), http.StatusNotFound)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		rspBody, _ := json.Marshal(Chirp{ID: chirp.ID, CreatedAt: chirp.CreatedAt, UpdatedAt: chirp.UpdatedAt, Body: profanityFilter(chirp.Body), UserID: chirp.UserID})
+		w.Write(rspBody)
+	})
 	mux.HandleFunc("POST /api/users", func(w http.ResponseWriter, r *http.Request) {
 		// Handle user creation
 
 		type parameters struct {
-			Email string `json:"email"`
+			Password string `json:"password"`
+			Email    string `json:"email"`
 		}
 		type User struct {
 			ID        uuid.UUID `json:"id"`
@@ -160,7 +218,20 @@ func main() {
 			return
 		}
 
-		user, err := databaseQueries.CreateUser(r.Context(), params.Email)
+		hashedPassword, err := auth.HashPassword(params.Password)
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to hash password"})
+			http.Error(w, string(rspBody), http.StatusInternalServerError)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+
+		user, err := databaseQueries.CreateUser(r.Context(), database.CreateUserParams{
+			Email:          params.Email,
+			HashedPassword: hashedPassword,
+		})
+		fmt.Println(err)
+
 		if err != nil {
 			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to create user"})
 			http.Error(w, string(rspBody), http.StatusInternalServerError)
@@ -170,6 +241,50 @@ func main() {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
+		rspBody, _ := json.Marshal(User{ID: user.ID, CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, Email: user.Email})
+		w.Write(rspBody)
+	})
+
+	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
+		type parameters struct {
+			Email    string `json:"email"`
+			Password string `json:"password"`
+		}
+		type User struct {
+			ID        uuid.UUID `json:"id"`
+			CreatedAt time.Time `json:"created_at"`
+			UpdatedAt time.Time `json:"updated_at"`
+			Email     string    `json:"email"`
+		}
+
+		var params parameters
+		decoder := json.NewDecoder(r.Body)
+		err := decoder.Decode(&params)
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Something went wrong"})
+			http.Error(w, string(rspBody), http.StatusBadRequest)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+
+		user, err := databaseQueries.GetUserByEmail(r.Context(), params.Email)
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Invalid email or password"})
+			http.Error(w, string(rspBody), http.StatusUnauthorized)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+
+		match, err := auth.CheckPasswordHash(params.Password, user.HashedPassword)
+		if err != nil || !match {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Invalid email or password"})
+			http.Error(w, string(rspBody), http.StatusUnauthorized)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
 		rspBody, _ := json.Marshal(User{ID: user.ID, CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, Email: user.Email})
 		w.Write(rspBody)
 	})
