@@ -230,7 +230,6 @@ func main() {
 			Email:          params.Email,
 			HashedPassword: hashedPassword,
 		})
-		fmt.Println(err)
 
 		if err != nil {
 			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to create user"})
