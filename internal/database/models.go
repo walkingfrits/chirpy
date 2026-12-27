@@ -11,12 +11,11 @@ import (
 )
 
 type Chirp struct {
-	ID          uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Body        string
-	CleanedBody string
-	UserID      uuid.NullUUID
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Body      string
+	UserID    uuid.UUID
 }
 
 type User struct {

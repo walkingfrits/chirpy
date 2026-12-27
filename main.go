@@ -96,7 +96,7 @@ func main() {
 			Body   string    `json:"body"`
 			UserID uuid.UUID `json:"user_id"`
 		}
-		type response struct {
+		type Chirp struct {
 			ID        uuid.UUID `json:"id"`
 			CreatedAt time.Time `json:"created_at"`
 			UpdatedAt time.Time `json:"updated_at"`
@@ -120,7 +120,11 @@ func main() {
 			return
 		}
 		databaseQueries := database.New(db)
-		chirp, err := databaseQueries.CreateChirp(r.Context(), params.Body, params.UserID)
+		chirp, err := databaseQueries.CreateChirp(r.Context(), database.CreateChirpParams{
+			Body:   params.Body,
+			UserID: params.UserID,
+		})
+
 		if err != nil {
 			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to create chirp"})
 			http.Error(w, string(rspBody), http.StatusInternalServerError)
@@ -129,7 +133,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		rspBody, _ := json.Marshal(response{ID: chirp.ID, CreatedAt: chirp.CreatedAt, UpdatedAt: chirp.UpdatedAt, Body: profanityFilter(params.Body), UserID: params.UserID})
+		rspBody, _ := json.Marshal(Chirp{ID: chirp.ID, CreatedAt: chirp.CreatedAt, UpdatedAt: chirp.UpdatedAt, Body: profanityFilter(params.Body), UserID: params.UserID})
 		w.Write(rspBody)
 	})
 
