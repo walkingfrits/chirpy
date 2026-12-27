@@ -129,7 +129,7 @@ func main() {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		rspBody, _ := json.Marshal(response{Body: profanityFilter(params.Body)})
+		rspBody, _ := json.Marshal(response{ID: chirp.ID, CreatedAt: chirp.CreatedAt, UpdatedAt: chirp.UpdatedAt, Body: profanityFilter(params.Body), UserID: params.UserID})
 		w.Write(rspBody)
 	})
 
