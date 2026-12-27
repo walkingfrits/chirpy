@@ -18,14 +18,7 @@ import (
 
 type apiConfig struct {
 	fileserverHits atomic.Int32
-	database       *database.Queries
-}
-
-type User struct {
-	ID        uuid.UUID `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Email     string    `json:"email"`
+	database       database.Queries
 }
 
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
@@ -57,8 +50,8 @@ func main() {
 		fmt.Println("Error connecting to database:", errSQL)
 		return
 	}
+	databaseQueries := database.New(db)
 	defer db.Close()
-	database.New(db)
 
 	cfg := &apiConfig{}
 	mux := http.NewServeMux()
@@ -84,20 +77,31 @@ func main() {
 			w.Header().Set("Content-Type", "application/json")
 			return
 		}
-		cfg.fileserverHits.Store(0)
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		databaseQueries := database.New(db)
+		err := databaseQueries.ResetDatabase(r.Context())
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to reset database"})
+			http.Error(w, string(rspBody), http.StatusInternalServerError)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
+		rspBody, _ := json.Marshal(map[string]string{"message": "Database reset successfully"})
+		w.Write(rspBody)
 	})
 
-	mux.HandleFunc("POST /api/validate_chirp", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/chirps", func(w http.ResponseWriter, r *http.Request) {
 		type parameters struct {
-			Body string `json:"body"`
+			Body   string    `json:"body"`
+			UserID uuid.UUID `json:"user_id"`
 		}
 		type response struct {
-			Body         string `json:"body"`
-			Cleaned_Body string `json:"cleaned_body"`
-			Valid        bool   `json:"valid"`
+			ID        uuid.UUID `json:"id"`
+			CreatedAt time.Time `json:"created_at"`
+			UpdatedAt time.Time `json:"updated_at"`
+			Body      string    `json:"body"`
+			UserID    uuid.UUID `json:"user_id"`
 		}
 		var params parameters
 		decoder := json.NewDecoder(r.Body)
@@ -115,37 +119,54 @@ func main() {
 			w.Header().Set("Content-Type", "application/json")
 			return
 		}
+		databaseQueries := database.New(db)
+		chirp, err := databaseQueries.CreateChirp(r.Context(), params.Body, params.UserID)
+		if err != nil {
+			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to create chirp"})
+			http.Error(w, string(rspBody), http.StatusInternalServerError)
+			w.Header().Set("Content-Type", "application/json")
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		rspBody, _ := json.Marshal(response{Body: params.Body, Cleaned_Body: profanityFilter(params.Body), Valid: true})
+		w.WriteHeader(http.StatusCreated)
+		rspBody, _ := json.Marshal(response{Body: profanityFilter(params.Body)})
 		w.Write(rspBody)
 	})
 
 	mux.HandleFunc("POST /api/users", func(w http.ResponseWriter, r *http.Request) {
+		// Handle user creation
+
 		type parameters struct {
 			Email string `json:"email"`
 		}
+		type User struct {
+			ID        uuid.UUID `json:"id"`
+			CreatedAt time.Time `json:"created_at"`
+			UpdatedAt time.Time `json:"updated_at"`
+			Email     string    `json:"email"`
+		}
+
 		var params parameters
 		decoder := json.NewDecoder(r.Body)
 		err := decoder.Decode(&params)
 		if err != nil {
-			rspBody, _ := json.Marshal(map[string]string{"error": "Something went wrong decoding request body"})
+			rspBody, _ := json.Marshal(map[string]string{"error": "Something went wrong"})
 			http.Error(w, string(rspBody), http.StatusBadRequest)
 			w.Header().Set("Content-Type", "application/json")
 			return
 		}
 
-		user, err := cfg.database.CreateUser(r.Context(), params.Email)
+		user, err := databaseQueries.CreateUser(r.Context(), params.Email)
 		if err != nil {
-			rspBody, _ := json.Marshal(map[string]string{"error": "Something went wrong creating user"})
+			rspBody, _ := json.Marshal(map[string]string{"error": "Failed to create user"})
 			http.Error(w, string(rspBody), http.StatusInternalServerError)
 			w.Header().Set("Content-Type", "application/json")
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		rspBody, _ := json.Marshal(user)
+		w.WriteHeader(http.StatusCreated)
+		rspBody, _ := json.Marshal(User{ID: user.ID, CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, Email: user.Email})
 		w.Write(rspBody)
 	})
 
