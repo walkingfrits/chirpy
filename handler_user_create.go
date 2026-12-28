@@ -10,7 +10,7 @@ import (
 	"github.com/walkingfrits/chirpy/internal/database"
 )
 
-func (cfg *apiConfig) handlerUserCreate(w http.ResponseWriter, r *http.Request) {
+func (cfg *apiConfig) HandlerUserCreate(w http.ResponseWriter, r *http.Request) {
 	// Handle user creation
 
 	type parameters struct {
