@@ -23,6 +23,9 @@ type apiConfig struct {
 func main() {
 	godotenv.Load(".env")
 	jwt := os.Getenv("JWT")
+	if jwt == "" {
+		log.Fatal("JWT_SECRET environment variable is not set")
+	}
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
 		log.Fatal("DB_URL must be set")
@@ -63,6 +66,8 @@ func main() {
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.HandlerChirpsGet)
 
 	mux.HandleFunc("POST /api/users", apiCfg.HandlerUserCreate)
+
+	mux.HandleFunc("PUT /api/users", apiCfg.HandlerCredentials)
 
 	mux.HandleFunc("POST /api/login", apiCfg.HandlerLogin)
 

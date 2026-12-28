@@ -7,6 +7,8 @@ package database
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 const createUser = `-- name: CreateUser :one
@@ -62,5 +64,24 @@ DELETE FROM users
 
 func (q *Queries) ResetDatabase(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, resetDatabase)
+	return err
+}
+
+const updateCredentials = `-- name: UpdateCredentials :exec
+UPDATE users SET
+    updated_at = NOW(),
+    email = $1,
+    hashed_password = $2
+WHERE id = $3
+`
+
+type UpdateCredentialsParams struct {
+	Email          string
+	HashedPassword string
+	ID             uuid.UUID
+}
+
+func (q *Queries) UpdateCredentials(ctx context.Context, arg UpdateCredentialsParams) error {
+	_, err := q.db.ExecContext(ctx, updateCredentials, arg.Email, arg.HashedPassword, arg.ID)
 	return err
 }

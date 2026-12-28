@@ -20,11 +20,11 @@ func (cfg *apiConfig) HandlerRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	uuid, err := cfg.db.GetUserFromRefreshToken(r.Context(), token)
 	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, "No Bearer token", err)
+		respondWithError(w, http.StatusUnauthorized, "malformed access token", err)
 		return
 	}
 
-	jwt, err := auth.MakeJWT(uuid, cfg.jwt, time.Second*time.Duration(3600))
+	jwt, err := auth.MakeJWT(uuid.ID, cfg.jwt, time.Hour)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "No Bearer token", err)
 		return
