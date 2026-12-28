@@ -18,6 +18,7 @@ type apiConfig struct {
 	db             *database.Queries
 	platform       string
 	jwt            string
+	polka          string
 }
 
 func main() {
@@ -34,6 +35,10 @@ func main() {
 	if platform == "" {
 		log.Fatal("PLATFORM must be set")
 	}
+	polka := os.Getenv("POLKA_KEY")
+	if polka == "" {
+		log.Fatal("POLKA_KEY must be set")
+	}
 	db, errSQL := sql.Open("postgres", dbURL)
 	if errSQL != nil {
 		fmt.Println("Error connecting to database:", errSQL)
@@ -49,6 +54,7 @@ func main() {
 		db:             databaseQueries,
 		platform:       platform,
 		jwt:            jwt,
+		polka:          polka,
 	}
 	mux := http.NewServeMux()
 	fsHandler := apiCfg.MiddlewareMetricsInc(http.StripPrefix("/app", http.FileServer(http.Dir(filepathRoot))))
@@ -65,6 +71,8 @@ func main() {
 	mux.HandleFunc("GET /api/chirps", apiCfg.HandlerChirpsRetrieve)
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.HandlerChirpsGet)
 
+	mux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.HandlerDeleteChrip)
+
 	mux.HandleFunc("POST /api/users", apiCfg.HandlerUserCreate)
 
 	mux.HandleFunc("PUT /api/users", apiCfg.HandlerCredentials)
@@ -74,6 +82,8 @@ func main() {
 	mux.HandleFunc("POST /api/refresh", apiCfg.HandlerRefresh)
 
 	mux.HandleFunc("POST /api/revoke", apiCfg.HandlerRevoke)
+
+	mux.HandleFunc("POST /api/polka/webhooks", apiCfg.HandlerUpgradePremium)
 
 	server := http.Server{
 		Handler: mux,

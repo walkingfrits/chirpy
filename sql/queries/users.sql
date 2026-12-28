@@ -21,3 +21,8 @@ UPDATE users SET
     email = $1,
     hashed_password = $2
 WHERE id = $3;
+
+-- name: UpdateChirpyRedByID :exec
+UPDATE users SET
+    is_chirpy_red = $1
+WHERE id = $2;
