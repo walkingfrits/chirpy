@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/walkingfrits/chirpy/internal/auth"
 	"github.com/walkingfrits/chirpy/internal/database"
 )
 
@@ -19,8 +20,19 @@ type Chirp struct {
 
 func (cfg *apiConfig) HandlerChirpsCreate(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Body   string    `json:"body"`
-		UserID uuid.UUID `json:"user_id"`
+		Body string `json:"body"`
+	}
+
+	token, errToken := auth.GetBearerToken(r.Header)
+	if errToken != nil {
+		respondWithError(w, http.StatusUnauthorized, "No Bearer token", errToken)
+		return
+	}
+
+	userID, errJWT := auth.ValidateJWT(token, cfg.jwt)
+	if errJWT != nil {
+		respondWithError(w, http.StatusUnauthorized, "Validation failed", errJWT)
+		return
 	}
 
 	var params parameters
@@ -38,7 +50,7 @@ func (cfg *apiConfig) HandlerChirpsCreate(w http.ResponseWriter, r *http.Request
 
 	chirp, err := cfg.db.CreateChirp(r.Context(), database.CreateChirpParams{
 		Body:   params.Body,
-		UserID: params.UserID,
+		UserID: userID,
 	})
 
 	if err != nil {
@@ -47,6 +59,6 @@ func (cfg *apiConfig) HandlerChirpsCreate(w http.ResponseWriter, r *http.Request
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	rspBody, _ := json.Marshal(Chirp{ID: chirp.ID, CreatedAt: chirp.CreatedAt, UpdatedAt: chirp.UpdatedAt, Body: profanityFilter(params.Body), UserID: params.UserID})
+	rspBody, _ := json.Marshal(Chirp{ID: chirp.ID, CreatedAt: chirp.CreatedAt, UpdatedAt: chirp.UpdatedAt, Body: profanityFilter(params.Body), UserID: userID})
 	w.Write(rspBody)
 }

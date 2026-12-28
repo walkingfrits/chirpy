@@ -11,14 +11,17 @@ import (
 
 func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email            string `json:"email"`
+		Password         string `json:"password"`
+		ExpiresInSeconds int64  `json:"expires_in_seconds"`
 	}
 	type User struct {
-		ID        uuid.UUID `json:"id"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		Email     string    `json:"email"`
+		ID           uuid.UUID `json:"id"`
+		CreatedAt    time.Time `json:"created_at"`
+		UpdatedAt    time.Time `json:"updated_at"`
+		Email        string    `json:"email"`
+		Token        string    `json:"token"`
+		RefreshToken string    `json:"refresh_token"`
 	}
 
 	var params parameters
@@ -29,6 +32,12 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, string(rspBody), http.StatusBadRequest)
 		w.Header().Set("Content-Type", "application/json")
 		return
+	}
+
+	if params.ExpiresInSeconds > 3600 {
+		params.ExpiresInSeconds = 3600
+	} else if params.ExpiresInSeconds <= 0 {
+		params.ExpiresInSeconds = 3600
 	}
 
 	user, err := cfg.db.GetUserByEmail(r.Context(), params.Email)
@@ -47,8 +56,18 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	jwt, err := auth.MakeJWT(user.ID, cfg.jwt, time.Second*time.Duration(params.ExpiresInSeconds))
+	if err != nil {
+		rspBody, _ := json.Marshal(map[string]string{"error": "Invalid email or password"})
+		http.Error(w, string(rspBody), http.StatusUnauthorized)
+		w.Header().Set("Content-Type", "application/json")
+		return
+	}
+
+	refreshToken := auth.MakeRefreshToken()
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	rspBody, _ := json.Marshal(User{ID: user.ID, CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, Email: user.Email})
+	rspBody, _ := json.Marshal(User{ID: user.ID, CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, Email: user.Email, Token: jwt, RefreshToken: refreshToken})
 	w.Write(rspBody)
 }

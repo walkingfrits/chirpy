@@ -17,10 +17,12 @@ type apiConfig struct {
 	fileserverHits atomic.Int32
 	db             *database.Queries
 	platform       string
+	jwt            string
 }
 
 func main() {
 	godotenv.Load(".env")
+	jwt := os.Getenv("JWT")
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
 		log.Fatal("DB_URL must be set")
@@ -43,6 +45,7 @@ func main() {
 		fileserverHits: atomic.Int32{},
 		db:             databaseQueries,
 		platform:       platform,
+		jwt:            jwt,
 	}
 	mux := http.NewServeMux()
 	fsHandler := apiCfg.MiddlewareMetricsInc(http.StripPrefix("/app", http.FileServer(http.Dir(filepathRoot))))
