@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/walkingfrits/chirpy/internal/auth"
+	"github.com/walkingfrits/chirpy/internal/database"
 )
 
 func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +66,16 @@ func (cfg *apiConfig) HandlerLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	refreshToken := auth.MakeRefreshToken()
+
+	_, err = cfg.db.CreateToken(r.Context(), database.CreateTokenParams{
+		UserID:    user.ID,
+		Token:     refreshToken,
+		ExpiresAt: time.Now().UTC().Add(time.Hour * 24 * 60),
+	})
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't save refresh token", err)
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

@@ -66,6 +66,10 @@ func main() {
 
 	mux.HandleFunc("POST /api/login", apiCfg.HandlerLogin)
 
+	mux.HandleFunc("POST /api/refresh", apiCfg.HandlerRefresh)
+
+	mux.HandleFunc("POST /api/revoke", apiCfg.HandlerRevoke)
+
 	server := http.Server{
 		Handler: mux,
 		Addr:    ":" + port,
